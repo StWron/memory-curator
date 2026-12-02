@@ -8,7 +8,7 @@
     {
       "name": "memory-curator",
       "source": "./",
-      "description": "메모리와 하네스를 주기적으로 정제·재편·블라인드 검증하는 스킬. 2단계(체계 재편)는 sfumato 플러그인(Excelsus4/sfumato) 필요",
+      "description": "메모리·하네스를 정제하고 맥락 없는 검증자로 반박 검증하며, 메모리는 git·파일은 드라이브에 보관하고 정리할 채팅을 관리하는 스킬. 판정 기준: 이 항목이 없으면 판단이 달라지는가",
       "homepage": "https://github.com/StWron/memory-curator",
       "repository": "https://github.com/StWron/memory-curator"
     }
