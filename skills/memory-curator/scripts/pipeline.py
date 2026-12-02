@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""메모리·아티팩트 이관 파이프라인.
+"""아티팩트 이관 파이프라인.
+
+Claude 메모리 수집은 하지 않음. 지침은 store/memory에 직접 두고 memory-mcp 커넥터로 읽고 씀.
+inbox/<run>/memory/가 있으면 collect가 실패함(예전 방식 수집이 store/memory를 덮어쓰지 않게).
 
 층 분리:
   collect  inbox/<run>/ 원본 + sources.json  → manifest.stages.collect
@@ -28,9 +31,8 @@ ROOT = Path(os.environ.get("CLAUDE_ARCHIVE") or Path.cwd()).resolve()
 SCHEMA = 1
 # 메모리는 git(store/), 파일(아티팩트)은 드라이브 동기화 폴더. config.json의 artifact_root로 지정
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8-sig")) if (ROOT / "config.json").exists() else {}
-KINDS = {"memory", "artifact"}
+KINDS = {"artifact"}
 REQUIRED = {
-    "memory": ["name", "description"],
     "artifact": ["title", "artifact_id", "source", "exported_at"],
 }
 
@@ -186,6 +188,13 @@ def cmd_collect(a):
             save_manifest(a.run, man)
             print("collect fail:", err)
             return 1
+    if (p["inbox"] / "memory").exists():
+        reason = "Claude 메모리 수집은 중단됨: 지침은 store/memory에 직접 두고 memory-mcp로 관리함. inbox/memory를 지우고 다시 실행"
+        man["stages"]["collect"] = {"status": "fail", "at": now(), "count": 0, "files": [],
+                                    "errors": [{"path": "memory/", "reason": reason}]}
+        save_manifest(a.run, man)
+        print("collect fail:", reason)
+        return 1
     present = set()
     for f in files_under(p["inbox"]):
         r = rel(f, p["inbox"])

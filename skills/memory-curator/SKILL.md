@@ -13,7 +13,7 @@ compatibility: 블라인드 검증의 완전한 효과는 격리된 서브에이
 - 판정은 두 단계. 먼저 "지금도 맞는가"를 정본(문서·저장소·최근 대화)과 대조하고, 맞는 항목에만 "이 항목이 없으면 판단이 달라지는가"를 적용함. Claude가 대화나 자료만 보고는 알 수 없고, 있으면 답이 실제로 달라지는 항목을 남김
   - 두 번째 기준만으로는 낡은 항목이 통과함. 낡은 항목도 답을 바꾸기 때문임(틀린 쪽으로)
 - 반영은 사용자 확인 후. 변경안을 먼저 보여주고, 승인된 항목을 적용함
-  - Claude.ai: 승인 전에는 memory_write·memory_str_replace·memory_delete를 호출하지 않음
+  - 지침 메모리: 정제 변경은 승인 전에는 store/memory에 쓰지 않고 proposals/에 제안함(대화 중 새 지침 추가는 memory-mcp로 바로 하고 사후 통보)
   - Claude Code: 파일을 직접 고치지 않고 별도 브랜치나 패치로 제안함. 커밋은 사람이 함
   - 채팅 삭제는 되돌릴 수 없으므로 승인된 목록 행에 대해서만 실행함
 - 변경이 없는 것도 정상 결과임. 정리할 거리를 억지로 만들지 않음
@@ -35,7 +35,7 @@ compatibility: 블라인드 검증의 완전한 효과는 격리된 서브에이
 ## 1. 정기 정제
 
 1. 전체 목록을 확보함
-   - Claude.ai: memory_list 후 관련 파일을 한 번의 memory_read로 묶어 읽음
+   - 지침 메모리: 보관 저장소 `store/memory`를 읽음(memory-mcp의 memory_load 또는 저장소 직접)
    - Claude Code: 프롬프트 파일과 스킬·훅 디렉터리, 최근 git log를 읽음
 2. 정본 대조: 항목마다 대체했을 수 있는 정본(구성안·설계 문서, 저장소, 이후 대화)을 찾아 지금도 맞는지 확인함
    - 틀리면 갱신(사용자가 말한 사실이 있을 때) 또는 삭제. 정본이 있으면 내용은 지우고 "기준은 「문서명」" 포인터만 남김(R6)
@@ -71,15 +71,15 @@ compatibility: 블라인드 검증의 완전한 효과는 격리된 서브에이
 
 ## 3. 외부 보관
 
-메모리는 git 보관 저장소에, 파일(아티팩트 등)은 드라이브 동기화 폴더에 둠. 업로드는 동기화 앱이 하고, 커넥터는 읽기·검색에 씀(커넥터는 올린 파일을 덮어쓰지 못해 중복이 쌓임).
+지침 메모리는 보관 저장소 `store/memory`에 직접 두고 memory-mcp 커넥터로 읽고 씀(Claude.ai 자동 메모리는 쓰지 않으며 수집하지 않음). 파일(아티팩트 등)은 드라이브 동기화 폴더에 둠. 업로드는 동기화 앱이 하고, 커넥터는 읽기·검색에 씀(커넥터는 올린 파일을 덮어쓰지 못해 중복이 쌓임).
 
 [scripts/pipeline.py](./scripts/pipeline.py)를 보관 저장소 폴더에서 실행함.
 
 1. `new` → run id
-2. 수집: `inbox/<run>/memory/…`에 메모리 원문, `inbox/<run>/artifact/<id>/…`에 아티팩트 파일과 `meta.md`(title, artifact_id, source, exported_at), `sources.json`에 출처·버전·원본 크기
+2. 수집: `inbox/<run>/artifact/<id>/…`에 아티팩트 파일과 `meta.md`(title, artifact_id, source, exported_at), `sources.json`에 출처·버전·원본 크기
    - 재타이핑 없이 꺼낼 수 있는 경로를 씀: 웹페이지 아티팩트는 파일로 받기, Docs는 로그인된 브라우저에서 Markdown 내보내기
 3. `collect` → `model --passthrough`(정제 결과를 반영할 때는 outbox와 changes.json을 채우고 옵션 없이) → `apply` → `diagnose`
-4. `apply`는 메모리를 `store/memory`에 쓰고 git 커밋, 아티팩트는 `config.json`의 `artifact_root`(드라이브 폴더)에 씀
+4. `apply`는 run 기록을 git 커밋하고, 아티팩트는 `config.json`의 `artifact_root`(드라이브 폴더)에 씀
 5. `diagnose`가 수집·모델·반영·동기화 중 어느 층에서 틀어졌는지 판정함
 
 ## 4. 채팅 정리
@@ -112,7 +112,7 @@ compatibility: 블라인드 검증의 완전한 효과는 격리된 서브에이
 
 0. 실행 세션에 StWron/memory-curator, claude-archive(필요하면 claude-plugins) 저장소 접근이 있는지 확인함. 없으면 rules.md 적용과 저장소 대조를 못 했다고 보고에 적고, 접근이 있는 세션에서 예약 작업을 다시 만들도록 안내함
 1. 0단계 점검(설치는 하지 않고 빠진 것을 보고)
-2. 지난달 1일 이후 바뀐 메모리 파일과, 장비·구성·계획 수치처럼 정본 문서가 따로 있을 수 있는 파일을 읽고 1~2단계로 정제안과 상태 표시
+2. 지난달 1일 이후 바뀐 store/memory 파일(git log)과, 장비·구성·계획 수치처럼 정본 문서가 따로 있을 수 있는 파일을 읽고 1~2단계로 정제안과 상태 표시
 3. 정제안을 보관 저장소 `proposals/`에 커밋·push(메모리 원본은 고치지 않음)
 4. PC가 필요한 단계(3단계 수집·반영, 4단계 채팅 목록, 외부 검증)는 PC가 없으면 하지 않고 보고 끝에 "PC 켜면 할 일"로 적음
 5. 5단계 보고를 사용자에게 보냄
